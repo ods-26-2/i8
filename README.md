@@ -69,6 +69,15 @@ precedência é:
 sem margem são inclusivas nos limites configurados. `ANOMALY` é desvio detectado,
 enquanto `UNCERTAIN` é abstenção por evidência ambígua.
 
+**Sprint 4:** o tópico padrão de publicação passou a ser `ods.i8.piece_analysis`
+(Especificação de interfaces 1.0), com mensagem válida no schema da B1
+(`shared/schemas/b1/I8`, cópia de `ods-26-2/b1`). `KAFKA_TOPIC` escolhe o tópico e,
+com ele, o contrato: `ods.i8.piece_analysis` → `schema_version` 1.0 (envelope com
+`captured_at`, `session_id`, `sequence`, `published_at`, `artifact_version`,
+`producer`=`I8`, `source_id`); `ods.industria.defeito_classificado` → 2.0 durante a
+transição. Veja o [serviço contínuo](#serviço-contínuo-i1--p4-sprint-4) e o
+[resumo da sprint 4](docs/sprints/sprint-4-servico-i1-p4.md). Histórico abaixo.
+
 O contrato final Kafka é `ods.industria.defeito_classificado`, versão `2.0`, com
 `occurred_at` obrigatório indicando a conclusão da análise. A candidata `1.1` foi
 substituída antes da ativação. Durante a estratégia expand, o builder mantém por
@@ -81,6 +90,91 @@ e validação reutilizam `build_piece_analysis` e `validate_piece_analysis`.
 `taxonomy_version` e `artifact_version` identificam os artefatos efetivos;
 `defect_class` só é publicado em `NON_CONFORMING`. Mídia, evidência S4 e decisões
 de negócio A1 não entram no evento.
+
+## Serviço contínuo I1 + P4 (Sprint 4)
+
+`i8-serve` (`python -m scripts.serve`) roda sem parar: lê `ods.i1.detections`, fica
+só com as detecções da classe configurada (padrão `peca`, a classe do pacote
+`app-industry` do I1) e, se definido, de um `source_id`; guarda os últimos quadros do
+P4 por `(source_id, session_id, frame_index)`; recorta cada bbox; roda o modelo normal,
+o classificador e a política; e publica um evento por detecção, repassando
+`detection_id`, `frame_index`, `bbox`, `captured_at` e `session_id` da detecção.
+`sequence` cresce por sessão dentro do processo. Cada ocorrência gera uma linha JSON na
+saída padrão com `ts` (UTC), `event`, `message_id` e, quando há, `i1_message_id` e `error`.
+
+Fontes de quadros:
+
+- **SHM do P4 (padrão):** socket `/tmp/p4_file_shm` (modo vídeo do P4, BGR8, protocolo
+  `P4R1`), lido por GStreamer (`shmsrc`) numa thread; se o P4 cair, o I8 tenta de novo
+  a cada segundo. Câmeras RG10 ainda não são aceitas (o quadro é recusado no log).
+- **Arquivo (`--video`/`I8_VIDEO`):** lê o mesmo vídeo que o I1 recebeu em modo
+  arquivo (por exemplo `/videos-p3/VER1.mp4`); o quadro `frame_index` é o N-ésimo lido,
+  como no I1. Serve também para teste local.
+
+Detecção sem quadro (expirado, fora do buffer, outra fonte), bbox inválida ou
+evento recusado pelo contrato é registrada (`deteccao_descartada`) e o serviço segue.
+Falha de entrega no Kafka encerra o processo com código ≠ 0 para o Docker reiniciar.
+
+| Variável | Padrão | Uso |
+|---|---|---|
+| `KAFKA_BROKER_URL` | obrigatória | broker de leitura do I1 e de publicação |
+| `KAFKA_TOPIC` | `ods.i8.piece_analysis` | tópico de saída; `ods.industria.defeito_classificado` publica 2.0 |
+| `I8_INPUT_TOPIC` | `ods.i1.detections` | tópico das detecções |
+| `I8_GROUP_ID` | `VER-1-I8-Servico` | grupo do consumidor (começa do fim, `latest`) |
+| `I8_I1_CLASSES` | `peca` | classes do I1 analisadas, separadas por vírgula |
+| `I8_SOURCE_ID` | vazio (todas) | filtra o `source_id` das detecções |
+| `I8_P4_SHM` | `/tmp/p4_file_shm` | socket do P4 |
+| `I8_VIDEO` | vazio | arquivo de vídeo no lugar do SHM |
+| `I8_FRAME_BUFFER` / `I8_FRAME_TTL_S` | `32` / `5` | quadros guardados e tempo máximo no buffer |
+| `I8_FRAME_STRIDE` | `1` | analisa só `frame_index` múltiplo do valor (alivia CPU) |
+| `I8_NORMAL_MODEL`, `I8_CLASSIFIER`, `I8_POLICY` | obrigatórias | artefatos do modelo |
+| `I8_TAXONOMY`, `I8_TAXONOMY_DESCRIPTOR`, `I8_TAXONOMY_VERSION` | versão `defects-a1-1.0.0` | taxonomia do A1 |
+| `I8_ARTIFACT_VERSION` | obrigatória | versão do modelo efetivo publicada no evento |
+| `I8_P2_ENGINE` | vazio | engine P2 opcional (exige `P2_BACKEND`) |
+| `I8_DRY_RUN` | vazio | `1` registra os eventos no log sem publicar |
+
+Cada variável também existe como opção (`python -m scripts.serve --help`).
+
+### Como a SIS-1 sobe o serviço na Jetson
+
+Imagem: `docker build -f Dockerfile.servico -t ods-i8-servico:<commit> .` (Debian
+bookworm, Python 3.11, Torch CPU, GStreamer `shmsrc`, pesos ResNet18 baixados no build).
+O P4 nativo cria o socket em `/tmp` e a memória em `/dev/shm`: o container precisa de
+`ipc: host` e de `/tmp` montado. Exemplo de serviço Compose:
+
+```yaml
+  i8:
+    build: { context: ${SRC_DIR}/i8, dockerfile: Dockerfile.servico }
+    image: ods-i8-servico:${I8_REF}
+    restart: unless-stopped
+    ipc: host
+    user: "${UID_GID:-1000:1000}"   # precisa ler o socket/memória do P4
+    volumes:
+      - /tmp:/tmp
+      - ${SRC_DIR}/a1/shared/artifacts/defect-taxonomy/defects-a1-1.0.0:/taxonomia:ro
+      # opcional, para o modo arquivo: - /var/lib/ods/videos:/videos-p3:ro
+    environment:
+      KAFKA_BROKER_URL: 34.66.235.91:9093
+      KAFKA_TOPIC: ods.i8.piece_analysis
+      I8_I1_CLASSES: peca
+      I8_NORMAL_MODEL: /repo/models/normal_caixa_papelao_normal-csv-001.json
+      I8_CLASSIFIER: /repo/models/classifier-caixa_papelao-classifier-csv-001.json
+      I8_POLICY: /repo/models/policy-caixa_papelao-policy-csv-001.json
+      I8_TAXONOMY: /taxonomia/content.json
+      I8_TAXONOMY_DESCRIPTOR: /taxonomia/descriptor.json
+      I8_ARTIFACT_VERSION: composition-csv-001
+      # modo arquivo: I8_VIDEO: /videos-p3/VER1.mp4
+```
+
+O tópico `ods.i8.piece_analysis` precisa existir no broker (o produtor não cria
+tópicos): `kafka-topics --create --if-not-exists --topic ods.i8.piece_analysis
+--partitions 1 --replication-factor 1`, como a build `inf_a1` já faz para o tópico 2.0.
+O I1 precisa estar rodando para a VER1 (`START` com `squad` `VER1` em `ods.i1.command`):
+com `"source": "shm"` ele lê o mesmo P4 que o I8; com `"source": "/videos-p3/VER1.mp4"`
+use `I8_VIDEO` com o mesmo arquivo. Teste sem publicar: `I8_DRY_RUN=1`.
+
+Fora do Docker: `uv sync --extra dev --extra kafka --extra video` e
+`uv run i8-serve --video VER1.mp4 --dry-run ...` (o modo SHM exige PyGObject/GStreamer do sistema).
 
 ## Runtime, replay e benchmark
 

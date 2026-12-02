@@ -12,10 +12,12 @@ Para uma leitura inicial sem comandos, consulte o
 ## Comportamento
 
 - `src/kafka_transport.py` usa `confluent-kafka`, recomendado pelo guia B2.
-- Tópico e schema são `ods.industria.defeito_classificado`, versão `2.0`.
-- O transporte recusa legado 1.0, candidata 1.1 e identidades incompatíveis.
+- Sprint 4: o tópico vem de `KAFKA_TOPIC`, com padrão `ods.i8.piece_analysis` (contrato 1.0,
+  aceito pelo schema da B1). `ods.industria.defeito_classificado` publica a versão `2.0`.
+- O transporte recusa evento cujo `schema`/`schema_version` não corresponde ao tópico
+  (1.0 só em `ods.i8.piece_analysis`, 2.0 só no tópico industrial) e a candidata 1.1.
 - O broker vem de `KAFKA_BROKER_URL`, obrigatório; não há endereço de nuvem fixo.
-- `KAFKA_TOPIC` pode ser informado, mas deve coincidir com a identidade industrial.
+- `KAFKA_TOPIC` aceita só `ods.i8.piece_analysis` ou `ods.industria.defeito_classificado`.
 - `KAFKA_DELIVERY_TIMEOUT` limita cada espera de entrega/encerramento em segundos,
   entre 1 e 300, com padrão 10. Um envio seguido de encerramento pode esperar até
   duas vezes esse limite.

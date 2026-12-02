@@ -1,0 +1,126 @@
+"""Serviço contínuo do I8: ods.i1.detections + quadros do P4 -> ods.i8.piece_analysis.
+
+Cada opção tem variável de ambiente equivalente (entre parênteses na ajuda).
+"""
+import argparse
+from contextlib import ExitStack, nullcontext
+import os
+from pathlib import Path
+import signal
+import threading
+import uuid
+
+from src.kafka_transport import KafkaSettings, KafkaTransport
+from src.publisher import EventPublisher
+from src.runtime import FrameCorrelator
+from src.service import PieceAnalysisService, VideoFrames, gst_packets, log, read_shm, run
+from src.taxonomy import load_taxonomy
+
+ARTIFACTS = {"normal-model": "I8_NORMAL_MODEL", "classifier": "I8_CLASSIFIER", "policy": "I8_POLICY",
+             "taxonomy": "I8_TAXONOMY", "taxonomy-descriptor": "I8_TAXONOMY_DESCRIPTOR"}
+
+
+def env(name, default=None):
+    return os.environ.get(name) or default
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name, variable in ARTIFACTS.items():
+        parser.add_argument(f"--{name}", type=Path, default=env(variable),
+                            required=env(variable) is None, help=f"({variable})")
+    parser.add_argument("--taxonomy-version", default=env("I8_TAXONOMY_VERSION", "defects-a1-1.0.0"),
+                        help="(I8_TAXONOMY_VERSION)")
+    parser.add_argument("--artifact-version", default=env("I8_ARTIFACT_VERSION"),
+                        required=env("I8_ARTIFACT_VERSION") is None,
+                        help="versão do modelo efetivo publicada no evento (I8_ARTIFACT_VERSION)")
+    parser.add_argument("--p2-engine", default=env("I8_P2_ENGINE"),
+                        help="engine ResNet18 P2; exige P2_BACKEND (I8_P2_ENGINE)")
+    parser.add_argument("--video", type=Path, default=env("I8_VIDEO"),
+                        help="lê quadros deste arquivo em vez do SHM do P4 (I8_VIDEO)")
+    parser.add_argument("--shm-socket", default=env("I8_P4_SHM", "/tmp/p4_file_shm"),
+                        help="socket do P4 (I8_P4_SHM)")
+    parser.add_argument("--input-topic", default=env("I8_INPUT_TOPIC", "ods.i1.detections"),
+                        help="(I8_INPUT_TOPIC)")
+    parser.add_argument("--group-id", default=env("I8_GROUP_ID", "VER-1-I8-Servico"), help="(I8_GROUP_ID)")
+    parser.add_argument("--classes", default=env("I8_I1_CLASSES", "peca"),
+                        help="classes do I1 analisadas, separadas por vírgula (I8_I1_CLASSES)")
+    parser.add_argument("--source-id", default=env("I8_SOURCE_ID"),
+                        help="só detecções deste source_id; vazio = todas (I8_SOURCE_ID)")
+    parser.add_argument("--frame-stride", type=int, default=int(env("I8_FRAME_STRIDE", "1")),
+                        help="analisa só frame_index múltiplo deste valor (I8_FRAME_STRIDE)")
+    parser.add_argument("--frame-buffer", type=int, default=int(env("I8_FRAME_BUFFER", "32")),
+                        help="quadros guardados em memória (I8_FRAME_BUFFER)")
+    parser.add_argument("--frame-ttl", type=float, default=float(env("I8_FRAME_TTL_S", "5")),
+                        help="segundos que um quadro fica no buffer (I8_FRAME_TTL_S)")
+    parser.add_argument("--dry-run", action="store_true", default=env("I8_DRY_RUN") == "1",
+                        help="gera e registra os eventos sem publicar no Kafka (I8_DRY_RUN=1)")
+    return parser.parse_args(argv)
+
+
+class DryRunTransport:
+    """--dry-run: registra o evento completo no log em vez de publicar."""
+    last_delivery = {"topic": "(dry-run)"}
+
+    def publish(self, event):
+        log("evento_dry_run", message_id=event["message_id"], message=event)
+
+
+def consumer_for(args, broker_url):
+    from confluent_kafka import Consumer
+
+    # Tempo real: detecções antigas não têm mais quadro no buffer, então começa do fim.
+    consumer = Consumer({"bootstrap.servers": broker_url, "group.id": args.group_id,
+                         "client.id": "VER-1-I8-Servico", "auto.offset.reset": "latest",
+                         "enable.auto.commit": True, "allow.auto.create.topics": False})
+    consumer.subscribe([args.input_topic])
+    return consumer
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    # KAFKA_BROKER_URL serve à leitura do I1 e à publicação; KAFKA_TOPIC escolhe o contrato.
+    settings = KafkaSettings.from_env()
+    taxonomy = load_taxonomy(args.taxonomy, args.taxonomy_descriptor, expected_version=args.taxonomy_version)
+    from scripts.replay import load_pipeline  # importa Torch só aqui
+
+    pipeline = load_pipeline(args, taxonomy)
+    stop = threading.Event()
+    for name in ("SIGINT", "SIGTERM"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), lambda *_: stop.set())
+    with ExitStack() as stack:
+        close = getattr(getattr(pipeline, "extractor", None), "close", None)
+        if close:
+            stack.callback(close)
+        transport = stack.enter_context(nullcontext(DryRunTransport()) if args.dry_run else KafkaTransport(settings))
+        correlator = FrameCorrelator(args.frame_buffer, args.frame_ttl, match_captured_at=False)
+        service = PieceAnalysisService(
+            infer=pipeline.infer, publisher=EventPublisher(taxonomy, transport),
+            artifact_version=args.artifact_version, schema_version=settings.schema_version,
+            classes=[item.strip() for item in args.classes.split(",") if item.strip()],
+            source_id=args.source_id, frame_stride=args.frame_stride, correlator=correlator)
+        before_detection = None
+        if args.video:
+            video = VideoFrames(args.video, correlator)
+            stack.callback(video.close)
+            before_detection = video.before_detection
+        else:
+            reader = threading.Thread(target=read_shm, name="p4-shm", daemon=True,
+                                      args=(service, stop, lambda: gst_packets(args.shm_socket)))
+            reader.start()
+        consumer = consumer_for(args, settings.broker_url)
+        stack.callback(consumer.close)
+        stack.callback(stop.set)
+        log("servico_iniciado", message_id=str(uuid.uuid4()), input_topic=args.input_topic,
+            output_topic="(dry-run)" if args.dry_run else settings.topic, schema_version=settings.schema_version,
+            frames=str(args.video) if args.video else args.shm_socket, classes=args.classes,
+            source_id=args.source_id, artifact_version=args.artifact_version)
+        try:
+            run(service, consumer, stop, before_detection)
+        finally:
+            log("servico_encerrado", **service.stats, evictions=correlator.evictions)
+
+
+if __name__ == "__main__":
+    main()
