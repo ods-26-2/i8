@@ -1,0 +1,8 @@
+{
+  "natureza": "REAL",
+  "origem": "20 fotos de caixas de papelão e 1 vídeo de esteira (VER1.mp4, 10 s, 24 fps, 1280x720) fornecidos por Samuel Neves (VER-1) em 02/12/2026; origem externa e licença de uso a confirmar pela equipe",
+  "responsavel_rotulos": "Rótulos propostos por inspeção visual (Claude, 02/12/2026) e pendentes de revisão humana da VER-1",
+  "licenca": "A CONFIRMAR",
+  "manifest_sha256": "6d6a242fd2f557f5995e58efaf1fd9f8ebb3ed5e6c34be0a9deaa01644e39c52",
+  "observacoes": "Fotos com uma sessão por caixa física; recortes do vídeo obtidos pelo detector local scripts/sprint4/detectar.py (substituto do I1 só para preparo de dados), uma sessão por caixa (VER1-T*). Split por caixa física: nenhuma caixa aparece em dois splits."
+}

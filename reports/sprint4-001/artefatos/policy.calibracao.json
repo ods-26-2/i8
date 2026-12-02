@@ -1,0 +1,39 @@
+{
+  "parameters": {
+    "conforming_similarity": 0.49669105737196634,
+    "known_confidence": 0.8,
+    "anomaly_similarity": 0.07408142000628126,
+    "uncertain_margin": 0.05
+  },
+  "status": "PROVISORIA_NAO_HOMOLOGADA",
+  "samples": 49,
+  "labels": {
+    "FURADO_AMASSADO": 26,
+    "CONFORMING": 21,
+    "AMASSADO": 2
+  },
+  "justificativa": {
+    "conforming_similarity": "máximo de TPR(normal)-FPR(defeito conhecido), empate pelo menor limiar",
+    "anomaly_similarity": "heurística: mínimo dos defeitos conhecidos; SEM validação de anomalia desconhecida",
+    "known_confidence": "fixado pelo operador; não calibrado por este comando",
+    "uncertain_margin": "fixada pelo operador; não calibrada por este comando"
+  },
+  "bloqueios": [
+    "Sem ANOMALY rotulada na calibração; detecção desconhecida não homologada."
+  ],
+  "input_sha256": "66dfd687888f8739166311ec9bcb58c90a27f442996dd40ac03323171dc21ca5",
+  "manifest_sha256": "6d6a242fd2f557f5995e58efaf1fd9f8ebb3ed5e6c34be0a9deaa01644e39c52",
+  "policy_sha256": "dd37fd8eaf83e496d77e6c6320acb2fb1d558c0aa1e57173451227f2ed7ba6f8",
+  "policy_version": "policy-1.0.0",
+  "artifacts_sha256": {
+    "normal": "2ced8af06cf31e33db3f1974fbf33397b54d1d116b85b638e26b99424d0d6297",
+    "classifier": "7f3f17a55c8cd1e7901a0435375ee8efd7e93d0c0f8d7eafc16e704b21c9746e",
+    "taxonomy": "324476cf7bbef29de8583807c1eb7b4a3709ef269c2db317a670501da4f7440a"
+  },
+  "artifact_versions": {
+    "product_id": "caixa_papelao",
+    "normal_model_version": "normal-sprint4-001",
+    "classifier_version": "classifier-sprint4-001",
+    "taxonomy_version": "defects-a1-1.0.0"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "policy_version": "policy-1.0.0",
+  "product_id": "caixa_papelao",
+  "normal_model_version": "normal-sprint4-001",
+  "classifier_version": "classifier-sprint4-001",
+  "taxonomy_version": "defects-a1-1.0.0",
+  "parameters": {
+    "conforming_similarity": 0.49669105737196634,
+    "known_confidence": 0.8,
+    "anomaly_similarity": 0.07408142000628126,
+    "uncertain_margin": 0.05
+  }
+}

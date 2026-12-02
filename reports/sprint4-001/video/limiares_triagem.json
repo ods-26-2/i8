@@ -1,0 +1,14 @@
+{
+  "CONFORMING": 0.726,
+  "NON_CONFORMING": 1.0,
+  "margem": 0.02,
+  "caixas_calibracao": [
+    "T2",
+    "T3"
+  ],
+  "caixas_teste": [
+    "T4",
+    "T5",
+    "T6"
+  ]
+}

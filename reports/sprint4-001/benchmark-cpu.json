@@ -1,0 +1,44 @@
+{
+  "status": "measured-local",
+  "hardware": "Windows-10-10.0.19045-SP0",
+  "device": "cpu",
+  "samples": 20,
+  "artifacts": {
+    "normal": "normal-sprint4-001",
+    "classifier": "classifier-sprint4-001",
+    "policy": "policy-1.0.0",
+    "taxonomy": "defects-a1-1.0.0"
+  },
+  "timing": {
+    "preprocess": {
+      "mean_ms": 3.001365007366985,
+      "p50_ms": 2.9622000292874873,
+      "p95_ms": 3.2475999905727804
+    },
+    "extraction": {
+      "mean_ms": 29.906529997242615,
+      "p50_ms": 28.74234996852465,
+      "p95_ms": 33.71650003828108
+    },
+    "decision": {
+      "mean_ms": 0.3504050022456795,
+      "p50_ms": 0.34240001696161926,
+      "p95_ms": 0.4040999920107424
+    },
+    "event_validation": {
+      "mean_ms": 0.5600199976470321,
+      "p50_ms": 0.5365000106394291,
+      "p95_ms": 0.6903000175952911
+    },
+    "total": {
+      "mean_ms": 33.823605003999546,
+      "p50_ms": 32.76934998575598,
+      "p95_ms": 37.421600020024925
+    }
+  },
+  "memory": {
+    "method": "tracemalloc peak Python allocations",
+    "peak_bytes_max": 305288,
+    "peak_bytes_mean": 304657.2
+  }
+}
