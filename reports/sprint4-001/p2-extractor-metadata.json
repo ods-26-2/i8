@@ -1,0 +1,22 @@
+{
+  "artifact_id": "i8-resnet18-imagenet",
+  "artifact_version": "i8-resnet18-sprint4-001",
+  "onnx_file": "resnet18.onnx",
+  "hash_sha256": "7fed8809576908f95b825f1096e9ad2737864bb6e37be339014b3464942566b1",
+  "precision": "FP32",
+  "task": "other",
+  "input_shape": {
+    "images": [
+      1,
+      3,
+      224,
+      224
+    ]
+  },
+  "i8_extractor": {
+    "feature_extractor": "resnet18",
+    "weights": "IMAGENET1K_V1",
+    "preprocessing_version": "imagenet-resnet18-v1",
+    "embedding_dim": 512
+  }
+}

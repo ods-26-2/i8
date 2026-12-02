@@ -1,0 +1,73 @@
+{
+  "deteccoes": 236,
+  "acerto_binario": 0.9110169491525424,
+  "acerto_classe": 0.9110169491525424,
+  "duvida": 9,
+  "caixas": {
+    "T0": {
+      "esperado": "CONFORMING",
+      "maioria": "CONFORMING",
+      "acerto": true,
+      "votos": {
+        "CONFORMING": 27
+      }
+    },
+    "T1": {
+      "esperado": "NON_CONFORMING:FURADO_AMASSADO",
+      "maioria": "NON_CONFORMING:FURADO_AMASSADO",
+      "acerto": true,
+      "votos": {
+        "CONFORMING": 2,
+        "NON_CONFORMING:FURADO_AMASSADO": 34
+      }
+    },
+    "T2": {
+      "esperado": "NON_CONFORMING:FURADO_AMASSADO",
+      "maioria": "NON_CONFORMING:FURADO_AMASSADO",
+      "acerto": true,
+      "votos": {
+        "CONFORMING": 2,
+        "NON_CONFORMING:FURADO_AMASSADO": 31,
+        "UNCERTAIN": 2
+      }
+    },
+    "T3": {
+      "esperado": "CONFORMING",
+      "maioria": "CONFORMING",
+      "acerto": true,
+      "votos": {
+        "CONFORMING": 42,
+        "NON_CONFORMING:FURADO_AMASSADO": 5,
+        "UNCERTAIN": 5
+      }
+    },
+    "T4": {
+      "esperado": "NON_CONFORMING:FURADO_AMASSADO",
+      "maioria": "NON_CONFORMING:FURADO_AMASSADO",
+      "acerto": true,
+      "votos": {
+        "NON_CONFORMING:FURADO_AMASSADO": 36,
+        "UNCERTAIN": 1,
+        "CONFORMING": 1
+      }
+    },
+    "T5": {
+      "esperado": "CONFORMING",
+      "maioria": "CONFORMING",
+      "acerto": true,
+      "votos": {
+        "CONFORMING": 33,
+        "NON_CONFORMING:FURADO_AMASSADO": 2
+      }
+    },
+    "T6": {
+      "esperado": "NON_CONFORMING:FURADO_AMASSADO",
+      "maioria": "NON_CONFORMING:FURADO_AMASSADO",
+      "acerto": true,
+      "votos": {
+        "UNCERTAIN": 1,
+        "NON_CONFORMING:FURADO_AMASSADO": 12
+      }
+    }
+  }
+}

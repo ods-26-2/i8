@@ -1,0 +1,106 @@
+{
+  "samples": 59,
+  "confusion_matrix": {
+    "CONFORMING": {
+      "CONFORMING": 24,
+      "NON_CONFORMING": 0,
+      "ANOMALY": 0,
+      "UNCERTAIN": 0
+    },
+    "NON_CONFORMING": {
+      "CONFORMING": 0,
+      "NON_CONFORMING": 34,
+      "ANOMALY": 0,
+      "UNCERTAIN": 1
+    },
+    "ANOMALY": {
+      "CONFORMING": 0,
+      "NON_CONFORMING": 0,
+      "ANOMALY": 0,
+      "UNCERTAIN": 0
+    },
+    "UNCERTAIN": {
+      "CONFORMING": 0,
+      "NON_CONFORMING": 0,
+      "ANOMALY": 0,
+      "UNCERTAIN": 0
+    }
+  },
+  "result_metrics": {
+    "CONFORMING": {
+      "support": 24,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "NON_CONFORMING": {
+      "support": 35,
+      "precision": 1.0,
+      "recall": 0.9714285714285714,
+      "f1": 0.9855072463768115
+    },
+    "ANOMALY": {
+      "support": 0,
+      "precision": 0,
+      "recall": 0,
+      "f1": 0
+    },
+    "UNCERTAIN": {
+      "support": 0,
+      "precision": 0.0,
+      "recall": 0,
+      "f1": 0
+    }
+  },
+  "defect_class_metrics": {
+    "AMASSADO": {
+      "support": 1,
+      "precision": 0,
+      "recall": 0.0,
+      "f1": 0
+    },
+    "FURADO": {
+      "support": 0,
+      "precision": 0,
+      "recall": 0,
+      "f1": 0
+    },
+    "FURADO_AMASSADO": {
+      "support": 34,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    }
+  },
+  "false_positive_known_defect": 0,
+  "false_negative_known_defect": 0,
+  "anomaly": {
+    "support": 0,
+    "detected": 0,
+    "recall": 0
+  },
+  "uncertain": {
+    "count": 1,
+    "rate": 0.01694915254237288
+  },
+  "coverage": 0.9830508474576272,
+  "denominators": {
+    "result_metrics": "one-vs-rest per result; support is expected count",
+    "known_defect_fp_fn": "positive means expected/predicted NON_CONFORMING",
+    "anomaly": "expected ANOMALY only; not counted as UNCERTAIN"
+  },
+  "proveniencia": {
+    "predictions_sha256": "e68491e959ecd7fd79ddac7b928905424a0f0a023cc428d21659abed84b9f121",
+    "manifest_sha256": "6d6a242fd2f557f5995e58efaf1fd9f8ebb3ed5e6c34be0a9deaa01644e39c52",
+    "artifacts_sha256": {
+      "normal": "2ced8af06cf31e33db3f1974fbf33397b54d1d116b85b638e26b99424d0d6297",
+      "classifier": "7f3f17a55c8cd1e7901a0435375ee8efd7e93d0c0f8d7eafc16e704b21c9746e",
+      "taxonomy": "324476cf7bbef29de8583807c1eb7b4a3709ef269c2db317a670501da4f7440a",
+      "policy": "dd37fd8eaf83e496d77e6c6320acb2fb1d558c0aa1e57173451227f2ed7ba6f8"
+    },
+    "estado": "RASTREAVEL_AO_MANIFESTO"
+  },
+  "bloqueios": [
+    "ANOMALY sem suporte; quatro resultados reais não demonstrados."
+  ]
+}
