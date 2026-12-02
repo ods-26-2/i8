@@ -1,11 +1,17 @@
-"""Synchronous, acknowledged industrial-event publication without ML imports."""
+"""Synchronous, acknowledged I8 event publication without ML imports.
+
+The topic selects the contract: ods.i8.piece_analysis (Especificação 1.0/B1,
+default since Sprint 4) or ods.industria.defeito_classificado 2.0 (transition).
+"""
 
 from dataclasses import dataclass
 import json
 import math
 import os
 
-from src.contracts import ContractError, INDUSTRIAL_SCHEMA
+from src.contracts import ContractError, LEGACY_SCHEMA, SCHEMAS_BY_VERSION
+
+VERSIONS_BY_TOPIC = {schema: version for version, schema in SCHEMAS_BY_VERSION.items()}
 
 
 class DeliveryError(RuntimeError):
@@ -15,24 +21,29 @@ class DeliveryError(RuntimeError):
 @dataclass(frozen=True)
 class KafkaSettings:
     broker_url: str
-    topic: str = INDUSTRIAL_SCHEMA
+    topic: str = LEGACY_SCHEMA
     delivery_timeout: float = 10.0
 
     def __post_init__(self):
         if not isinstance(self.broker_url, str) or not self.broker_url.strip():
             raise ValueError("KAFKA_BROKER_URL is required")
-        if self.topic != INDUSTRIAL_SCHEMA:
-            raise ValueError("KAFKA_TOPIC must equal the industrial 2.0 schema")
+        if self.topic not in VERSIONS_BY_TOPIC:
+            raise ValueError("KAFKA_TOPIC must be ods.i8.piece_analysis or ods.industria.defeito_classificado")
         if (type(self.delivery_timeout) not in (int, float)
                 or not math.isfinite(self.delivery_timeout)
                 or not 1 <= self.delivery_timeout <= 300):
             raise ValueError("KAFKA_DELIVERY_TIMEOUT must be between 1 and 300 seconds")
 
+    @property
+    def schema_version(self):
+        """Contract version published on this topic: 1.0 (B1) or 2.0."""
+        return VERSIONS_BY_TOPIC[self.topic]
+
     @classmethod
     def from_env(cls):
         return cls(
             broker_url=os.environ.get("KAFKA_BROKER_URL", ""),
-            topic=os.environ.get("KAFKA_TOPIC", INDUSTRIAL_SCHEMA),
+            topic=os.environ.get("KAFKA_TOPIC") or LEGACY_SCHEMA,
             delivery_timeout=float(os.environ.get("KAFKA_DELIVERY_TIMEOUT", "10")),
         )
 
@@ -41,7 +52,7 @@ class KafkaTransport:
     """One in-flight event per caller; not thread-safe.
 
     EventPublisher owns full contract/taxonomy validation. This adapter also
-    refuses routing a legacy identity to the industrial topic. Success requires
+    refuses routing an event to a topic of another contract. Success requires
     the delivery callback, not merely an empty queue. A failed send makes this
     instance unusable so later events cannot bypass an uncertain one.
     """
@@ -70,8 +81,9 @@ class KafkaTransport:
         if self._closed or self._failed:
             raise DeliveryError("Transport closed or failed; retry the original event with a new transport")
         if (event.get("schema") != self.settings.topic
-                or event.get("schema_version") != "2.0"):
-            raise ContractError("Kafka publication requires the industrial 2.0 event")
+                or event.get("schema_version") != self.settings.schema_version):
+            raise ContractError(f"Kafka topic {self.settings.topic} requires schema_version "
+                                f"{self.settings.schema_version} with the same schema")
         payload = json.dumps(event, ensure_ascii=False, allow_nan=False,
                              separators=(",", ":")).encode("utf-8")
         self.last_delivery = None

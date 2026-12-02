@@ -83,6 +83,6 @@ def test_real_client_reports_unavailable_broker():
     event = json.loads((ROOT / "shared/mocks/kafka-2.0/i8-piece-conforming.json").read_text())
     started = time.monotonic()
     with pytest.raises(DeliveryError):
-        with KafkaTransport(KafkaSettings("127.0.0.1:1", delivery_timeout=1)) as transport:
+        with KafkaTransport(KafkaSettings("127.0.0.1:1", topic=event["schema"], delivery_timeout=1)) as transport:
             EventPublisher(taxonomy, transport).publish_event(event)
     assert time.monotonic() - started < 5

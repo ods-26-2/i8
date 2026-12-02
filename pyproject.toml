@@ -21,12 +21,14 @@ i8-evaluate = "scripts.evaluate:main"
 i8-infer = "scripts.infer_image:main"
 i8-replay = "scripts.replay:main"
 i8-publish-events = "scripts.publish_events:main"
+i8-serve = "scripts.serve:main"
 i8-benchmark = "scripts.benchmark:main"
 i8-benchmark-similarity = "scripts.benchmark_similarity:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<9", "jsonschema>=4.23,<5"]
 kafka = ["confluent-kafka>=2.6,<3"]
+video = ["opencv-python-headless>=4.8,<5"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

@@ -43,6 +43,8 @@ services:
       I8_TEST_TAXONOMY_DIR: /taxonomies/defects-a1-1.0.0
       I8_TEST_REPORT: /evidencias/publisher-kafka.json
       KAFKA_BROKER_URL: kafka:9092
+      # Prova com os mocks 2.0; o padrão do I8 desde a Sprint 4 é ods.i8.piece_analysis
+      KAFKA_TOPIC: ods.industria.defeito_classificado
     volumes:
       - ../../a1/shared/artifacts/defect-taxonomy:/taxonomies:ro
       - ./evidencias:/evidencias

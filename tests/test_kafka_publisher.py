@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.contracts import ContractError
+from src.contracts import ContractError, INDUSTRIAL_SCHEMA, LEGACY_SCHEMA
 from src.kafka_transport import DeliveryError, KafkaSettings, KafkaTransport
 from src.publisher import EventPublisher
 
@@ -49,8 +49,8 @@ class Producer:
         return 0
 
 
-def transport(producer):
-    return KafkaTransport(KafkaSettings("kafka:9092"), producer_factory=lambda config: producer)
+def transport(producer, topic=INDUSTRIAL_SCHEMA):
+    return KafkaTransport(KafkaSettings("kafka:9092", topic=topic), producer_factory=lambda config: producer)
 
 
 def test_acknowledged_utf8_event_and_metadata(event):
@@ -124,11 +124,27 @@ def test_invalid_settings(kwargs):
         KafkaSettings(**kwargs)
 
 
+def test_default_topic_is_b1_piece_analysis_1_0(event):
+    settings = KafkaSettings("kafka:9092")
+    assert (settings.topic, settings.schema_version) == (LEGACY_SCHEMA, "1.0")
+    assert KafkaSettings("k", topic=INDUSTRIAL_SCHEMA).schema_version == "2.0"
+    legacy = dict(event, schema=LEGACY_SCHEMA, schema_version="1.0")
+    producer = Producer()
+    with transport(producer, LEGACY_SCHEMA) as client:
+        client.publish(legacy)
+    assert producer.sent[0][0] == LEGACY_SCHEMA
+    with pytest.raises(ContractError):
+        transport(Producer(), LEGACY_SCHEMA).publish(event)  # 2.0 no tópico 1.0
+
+
 def test_settings_from_env(monkeypatch):
     monkeypatch.setenv("KAFKA_BROKER_URL", "broker:9093")
     monkeypatch.setenv("KAFKA_DELIVERY_TIMEOUT", "2.5")
     monkeypatch.delenv("KAFKA_TOPIC", raising=False)
     assert KafkaSettings.from_env() == KafkaSettings("broker:9093", delivery_timeout=2.5)
+    assert KafkaSettings.from_env().topic == LEGACY_SCHEMA
+    monkeypatch.setenv("KAFKA_TOPIC", INDUSTRIAL_SCHEMA)
+    assert KafkaSettings.from_env().schema_version == "2.0"
 
 
 def test_close_is_idempotent_and_forbids_send(event):

@@ -16,7 +16,7 @@ def utc_now():
 
 
 def replay_rows(source, output, *, input_dir, infer, publisher, artifact_version,
-                kafka=False, clock=utc_now):
+                kafka=False, clock=utc_now, schema_version="2.0"):
     """Journal before sending so failed publication can retry identical JSON.
 
     This journal is a replay aid, not a transactional/durable outbox. A new
@@ -39,9 +39,12 @@ def replay_rows(source, output, *, input_dir, infer, publisher, artifact_version
             detection = Detection(row["source_id"], session, int(row["frame_index"]),
                                   int(row["detection_id"]), row["captured_at"], list(row["bbox"]))
             result = ReplayRuntime(infer).execute(detection, correlator)
-            times = ({"schema_version": "2.0", "occurred_at": clock(),
-                      "published_at": clock()} if kafka else
-                     {"published_at": row.get("published_at", row["captured_at"])})
+            if not kafka:
+                times = {"published_at": row.get("published_at", row["captured_at"])}
+            elif schema_version == "2.0":
+                times = {"schema_version": "2.0", "occurred_at": clock(), "published_at": clock()}
+            else:  # KAFKA_TOPIC=ods.i8.piece_analysis: contrato 1.0/B1, sem occurred_at
+                times = {"published_at": clock()}
             event = publisher.build(
                 source_id=row["source_id"], session_id=session, sequence=sequence,
                 captured_at=row["captured_at"], artifact_version=artifact_version,
@@ -94,7 +97,7 @@ def main(argv=None):
     parser.add_argument("--taxonomy-version", required=True)
     parser.add_argument("--artifact-version", required=True)
     parser.add_argument("--p2-engine", help="Engine ResNet18 P2 FP32/CPU instalado; exige P2_BACKEND=ort")
-    parser.add_argument("--kafka", action="store_true", help="Publish industrial 2.0 with delivery confirmation")
+    parser.add_argument("--kafka", action="store_true", help="Publish on KAFKA_TOPIC (1.0/B1 or 2.0) with delivery confirmation")
     args = parser.parse_args(argv)
     if args.input.resolve() == args.output.resolve():
         parser.error("--input and --output must be different files")
@@ -112,7 +115,8 @@ def main(argv=None):
         mode = "x" if args.kafka else "w"
         with args.input.open(encoding="utf-8") as source, args.output.open(mode, encoding="utf-8") as output:
             replay_rows(source, output, input_dir=args.input.parent, infer=pipeline.infer,
-                        publisher=publisher, artifact_version=args.artifact_version, kafka=args.kafka)
+                        publisher=publisher, artifact_version=args.artifact_version, kafka=args.kafka,
+                        schema_version=settings.schema_version if args.kafka else "1.0")
 
 
 if __name__ == "__main__":
