@@ -132,6 +132,10 @@ Falha de entrega no Kafka encerra o processo com código ≠ 0 para o Docker rei
 | `I8_ARTIFACT_VERSION` | obrigatória | versão do modelo efetivo publicada no evento |
 | `I8_P2_ENGINE` | vazio | engine P2 opcional (exige `P2_BACKEND`) |
 | `I8_DRY_RUN` | vazio | `1` registra os eventos no log sem publicar |
+| `I8_I1_REQUEST` | vazio | `1` pede ao I1 o modelo da VER-1: `START` em `ods.i1.command`, `HEARTBEAT` periódico e `STOP` ao encerrar. **Só no horário do teste da A1**: o I1 roda um modelo por vez, e o pedido ligado sempre deixaria as outras aplicações sem detecções |
+| `I8_I1_SQUAD` | `VER1` | equipe pedida ao I1 (modelo `app-industry`, classe `peca`) |
+| `I8_I1_SOURCE` | vazio | fonte pedida ao I1: `shm` (P4) ou um arquivo, ex.: `/videos-p3/VER1.mp4` |
+| `I8_I1_TTL_S` / `I8_I1_HEARTBEAT_S` | `60` / `20` | duração do lease no I1 e intervalo de renovação |
 
 Cada variável também existe como opção (`python -m scripts.serve --help`).
 

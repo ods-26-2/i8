@@ -10,6 +10,7 @@ import signal
 import threading
 import uuid
 
+from src.i1_request import I1Requester
 from src.kafka_transport import KafkaSettings, KafkaTransport
 from src.publisher import EventPublisher
 from src.runtime import FrameCorrelator
@@ -53,6 +54,14 @@ def parse_args(argv=None):
                         help="quadros guardados em memória (I8_FRAME_BUFFER)")
     parser.add_argument("--frame-ttl", type=float, default=float(env("I8_FRAME_TTL_S", "5")),
                         help="segundos que um quadro fica no buffer (I8_FRAME_TTL_S)")
+    parser.add_argument("--request-i1", action="store_true", default=env("I8_I1_REQUEST") == "1",
+                        help="pede ao I1 o modelo da VER-1 (START/HEARTBEAT/STOP); só no teste da A1 (I8_I1_REQUEST=1)")
+    parser.add_argument("--i1-squad", default=env("I8_I1_SQUAD", "VER1"), help="(I8_I1_SQUAD)")
+    parser.add_argument("--i1-source", default=env("I8_I1_SOURCE"),
+                        help="fonte pedida ao I1, ex.: shm ou /videos-p3/VER1.mp4 (I8_I1_SOURCE)")
+    parser.add_argument("--i1-ttl", type=float, default=float(env("I8_I1_TTL_S", "60")), help="(I8_I1_TTL_S)")
+    parser.add_argument("--i1-heartbeat", type=float, default=float(env("I8_I1_HEARTBEAT_S", "20")),
+                        help="(I8_I1_HEARTBEAT_S)")
     parser.add_argument("--dry-run", action="store_true", default=env("I8_DRY_RUN") == "1",
                         help="gera e registra os eventos sem publicar no Kafka (I8_DRY_RUN=1)")
     return parser.parse_args(argv)
@@ -111,11 +120,20 @@ def main(argv=None):
             reader.start()
         consumer = consumer_for(args, settings.broker_url)
         stack.callback(consumer.close)
+        if args.request_i1:
+            from confluent_kafka import Producer
+
+            requester = I1Requester(
+                Producer({"bootstrap.servers": settings.broker_url, "client.id": "VER-1-I8-PedidoI1", "acks": "all"}),
+                squad=args.i1_squad, ttl_seconds=args.i1_ttl, heartbeat_s=args.i1_heartbeat,
+                source=args.i1_source, source_id=args.source_id, log=log)
+            asking = requester.start(stop)
+            stack.callback(lambda: asking.join(10))  # espera o STOP sair antes de fechar
         stack.callback(stop.set)
         log("servico_iniciado", message_id=str(uuid.uuid4()), input_topic=args.input_topic,
             output_topic="(dry-run)" if args.dry_run else settings.topic, schema_version=settings.schema_version,
             frames=str(args.video) if args.video else args.shm_socket, classes=args.classes,
-            source_id=args.source_id, artifact_version=args.artifact_version)
+            source_id=args.source_id, artifact_version=args.artifact_version, request_i1=args.request_i1)
         try:
             run(service, consumer, stop, before_detection)
         finally:
