@@ -23,6 +23,9 @@ class KafkaSettings:
     broker_url: str
     topic: str = LEGACY_SCHEMA
     delivery_timeout: float = 10.0
+    # O broker da turma cria o tópico na primeira publicação (TRA-1, 03/12/2026);
+    # ods.i8.piece_analysis ainda não existia. KAFKA_AUTO_CREATE_TOPIC=0 desliga.
+    auto_create_topic: bool = True
 
     def __post_init__(self):
         if not isinstance(self.broker_url, str) or not self.broker_url.strip():
@@ -45,6 +48,7 @@ class KafkaSettings:
             broker_url=os.environ.get("KAFKA_BROKER_URL", ""),
             topic=os.environ.get("KAFKA_TOPIC") or LEGACY_SCHEMA,
             delivery_timeout=float(os.environ.get("KAFKA_DELIVERY_TIMEOUT", "10")),
+            auto_create_topic=os.environ.get("KAFKA_AUTO_CREATE_TOPIC", "1").strip() != "0",
         )
 
 
@@ -70,7 +74,7 @@ class KafkaTransport:
             "client.id": "VER-1-I8-Producer",
             "enable.idempotence": True,
             "acks": "all",
-            "allow.auto.create.topics": False,
+            "allow.auto.create.topics": bool(settings.auto_create_topic),
             "message.timeout.ms": int(settings.delivery_timeout * 1000),
         })
         self._closed = False

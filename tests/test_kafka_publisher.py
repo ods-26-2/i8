@@ -109,9 +109,12 @@ def test_idempotent_client_configuration():
                    producer_factory=lambda config: configs.append(config) or Producer()).close()
     assert configs[0] == {
         "bootstrap.servers": "example:9093", "client.id": "VER-1-I8-Producer",
-        "enable.idempotence": True, "acks": "all", "allow.auto.create.topics": False,
+        "enable.idempotence": True, "acks": "all", "allow.auto.create.topics": True,
         "message.timeout.ms": 3000,
     }
+    KafkaTransport(KafkaSettings("example:9093", auto_create_topic=False),
+                   producer_factory=lambda config: configs.append(config) or Producer()).close()
+    assert configs[1]["allow.auto.create.topics"] is False
 
 
 @pytest.mark.parametrize("kwargs", [dict(broker_url=""), dict(broker_url=" "),
