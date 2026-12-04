@@ -12,7 +12,7 @@ import pytest
 
 from src.publisher import EventPublisher, MemoryTransport
 from src.runtime import FrameCorrelator
-from src.service import (BGRImage, PieceAnalysisService, VideoFrames, frame_from_p4r1,
+from src.service import (BGRImage, PieceAnalysisService, VideoFrames, detections_from_message, frame_from_p4r1,
                          parse_p4r1, read_shm, run)
 from test_kafka_publisher import Taxonomy
 
@@ -165,6 +165,7 @@ def test_source_filter_stride_and_contract_errors_do_not_stop_the_service():
     peca = [{"detection_id": 0, "class": "peca", "confidence": .9, "bbox": [0, 0, 10, 10]}]
     assert service.handle_message(i1_message(1, peca)) == []            # stride
     assert service.handle_message(i1_message(2, peca, source_id="x")) == []
+    assert service.handle_message(i1_message(2, peca, source_id="file_VER1x")) == []
     bad = i1_message(2, peca, session_id="nao-uuid")
     service.add_frame(frame_from_p4r1(p4r1_packet(2, synthetic_frame(2), session_id="nao-uuid")))
     assert service.handle_message(bad) == []                            # contrato recusa session_id
@@ -215,10 +216,12 @@ def test_video_mode_reads_the_frame_requested_by_detection():
     for index in (2, 2, 4):
         service.handle_message(i1_message(index, peca), video.before_detection)
     service.handle_message(i1_message(1, peca, session_id=str(uuid4())), video.before_detection)
-    service.handle_message(i1_message(50, peca), video.before_detection)  # além do fim do vídeo
-    assert [crop.getpixel((0, 0))[0] for crop in crops] == [2, 2, 4, 1]
-    assert captures[0].reads == [2, 4] and len(captures) == 3 and captures[0].released
-    assert len(transport.events) == 4 and service.stats["skipped"] == 1
+    service.handle_message(i1_message(50, peca), video.before_detection)  # P4 repetindo: 50 % 6 = 2
+    assert [crop.getpixel((0, 0))[0] for crop in crops] == [2, 2, 4, 1, 2]
+    assert captures[0].reads == [2, 4] and len(captures) == 4 and captures[0].released
+    assert video.length == 6 and captures[-1].reads == [2]
+    assert transport.events[-1]["payload"]["frame_index"] == 50
+    assert len(transport.events) == 5 and service.stats["skipped"] == 0
 
 
 def test_video_mode_with_real_opencv_file(tmp_path):
@@ -283,3 +286,13 @@ def test_cli_wires_env_video_mode_and_dry_run(monkeypatch, capsys):
     generated = next(line for line in lines if line["event"] == "evento_dry_run")["message"]
     assert not list(b1_validator("I8/pieceAnalysisEvent.schema.json").iter_errors(generated))
     assert generated["payload"]["frame_index"] == 3 and stop_holder["closed"]
+
+
+def test_source_filter_accepts_the_short_name_published_by_i1():
+    from src.service import same_source
+    assert same_source("VER1", "VER1-esteira") and same_source("VER1-esteira", "VER1")
+    assert same_source("VER1-esteira", "VER1-esteira")
+    assert not same_source("VER10", "VER1-esteira") and not same_source("VER3", "VER1")
+    peca = [{"detection_id": 0, "class": "peca", "confidence": .9, "bbox": [0, 0, 10, 10]}]
+    assert detections_from_message(i1_message(0, peca, source_id="VER1"),
+                                   classes={"peca"}, source_id="VER1-esteira")[0].source_id == "VER1"
