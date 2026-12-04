@@ -148,7 +148,7 @@ def test_shm_reader_and_kafka_loop_publish_b1_valid_events(capsys):
         assert event["artifact_version"] == "i8-composicao-teste"
         assert event["payload"]["defect_class"] == "AMASSADO"
     assert events[1]["payload"]["bbox"] == [40, 10, 64, 48]
-    assert service.stats == {"published": 3, "skipped": 2}
+    assert service.stats == {"published": 3, "skipped": 2, "gated": 0}
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert all(line["ts"].endswith("Z") and line["component"] == "I8" for line in lines)
     published = [line for line in lines if line["event"] == "evento_publicado"]
@@ -251,7 +251,8 @@ def test_correlator_can_ignore_captured_at_from_another_clock():
 def test_cli_wires_env_video_mode_and_dry_run(monkeypatch, capsys):
     from scripts import serve
     stop_holder = {}
-    peca = [{"detection_id": 0, "class": "peca", "confidence": .9, "bbox": [0, 0, 10, 10]}]
+    # caixa centralizada no quadro de 64 px: passa pelo portão de centro, ligado por padrão
+    peca = [{"detection_id": 0, "class": "peca", "confidence": .9, "bbox": [27, 10, 37, 30]}]
     infer = lambda crop: SimpleNamespace(result="CONFORMING", confidence=.9, similarity=.9, defect_class=None)
     monkeypatch.setattr(serve, "load_taxonomy", lambda *a, **k: Taxonomy())
     monkeypatch.setattr("scripts.replay.load_pipeline", lambda args, taxonomy: SimpleNamespace(infer=infer))

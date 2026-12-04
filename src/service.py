@@ -92,7 +92,7 @@ class PieceAnalysisService:
     """Correlaciona detecções e quadros e publica um evento validado por detecção."""
 
     def __init__(self, *, infer, publisher, artifact_version, schema_version, classes,
-                 source_id=None, frame_stride=1, correlator=None, clock=utc_now):
+                 source_id=None, frame_stride=1, correlator=None, gate=None, clock=utc_now):
         if type(frame_stride) is not int or frame_stride < 1:
             raise ValueError("frame_stride deve ser inteiro >= 1")
         self.runtime = ReplayRuntime(infer)
@@ -100,8 +100,9 @@ class PieceAnalysisService:
         self.schema_version, self.classes = schema_version, frozenset(classes)
         self.source_id, self.frame_stride, self.clock = source_id, frame_stride, clock
         self.correlator = correlator or FrameCorrelator(match_captured_at=False)
+        self.gate = gate  # CenterGate: uma análise por caixa, centralizada; None analisa todas
         self.sequences = {}
-        self.stats = {"published": 0, "skipped": 0}
+        self.stats = {"published": 0, "skipped": 0, "gated": 0}
 
     def add_frame(self, frame):
         self.correlator.add(frame)
@@ -116,8 +117,13 @@ class PieceAnalysisService:
             log("i1_mensagem_ignorada", i1_message_id=i1_id, error=f"{type(exc).__name__}: {exc}")
             return []
         events = []
+        width = message["payload"].get("image_width")
         for detection in detections:
             if detection.frame_index % self.frame_stride:
+                continue
+            if self.gate and width and not self.gate.accept(
+                    (detection.source_id, detection.session_id), detection.frame_index, detection.bbox, width):
+                self.stats["gated"] += 1
                 continue
             try:
                 if before_detection:

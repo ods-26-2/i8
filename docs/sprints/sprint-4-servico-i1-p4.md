@@ -41,6 +41,7 @@ Branch `feat/sprint4-servico-i1-p4`, a partir da `main` `051851f`.
 - `sequence` reinicia quando o processo reinicia (o A1 deduplica por `message_id` e pela
   identidade da observação).
 - Inferência em CPU: com muitas detecções por segundo, as que perdem o quadro no buffer
-  são descartadas e registradas; `I8_FRAME_STRIDE` reduz a carga.
+  são descartadas e registradas. O portão de centro (`I8_CENTER_BAND`) analisa cada caixa
+  uma vez, quando ela passa centralizada; `I8_FRAME_STRIDE` também reduz a carga.
 - Formato RG10 (câmeras) não é aceito; só BGR8/BGR.
 - Sem Jetson, P4 ou Docker neste ambiente: imagem e leitura GStreamer não foram executadas.
