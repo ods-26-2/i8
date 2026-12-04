@@ -259,6 +259,8 @@ def test_cli_wires_env_video_mode_and_dry_run(monkeypatch, capsys):
     infer = lambda crop: SimpleNamespace(result="CONFORMING", confidence=.9, similarity=.9, defect_class=None)
     monkeypatch.setattr(serve, "load_taxonomy", lambda *a, **k: Taxonomy())
     monkeypatch.setattr("scripts.replay.load_pipeline", lambda args, taxonomy: SimpleNamespace(infer=infer))
+    readers = []
+    monkeypatch.setattr(serve, "read_shm", lambda service, stop, packets, retry_s: readers.append(retry_s))
     monkeypatch.setattr(serve, "VideoFrames", lambda path, correlator: VideoFrames(
         path, correlator, capture_factory=FakeCapture))
 
@@ -286,6 +288,7 @@ def test_cli_wires_env_video_mode_and_dry_run(monkeypatch, capsys):
     generated = next(line for line in lines if line["event"] == "evento_dry_run")["message"]
     assert not list(b1_validator("I8/pieceAnalysisEvent.schema.json").iter_errors(generated))
     assert generated["payload"]["frame_index"] == 3 and stop_holder["closed"]
+    assert readers == [10.0]  # SHM do P4 ligado também com o vídeo de reserva
 
 
 def test_source_filter_accepts_the_short_name_published_by_i1():
@@ -296,3 +299,17 @@ def test_source_filter_accepts_the_short_name_published_by_i1():
     peca = [{"detection_id": 0, "class": "peca", "confidence": .9, "bbox": [0, 0, 10, 10]}]
     assert detections_from_message(i1_message(0, peca, source_id="VER1"),
                                    classes={"peca"}, source_id="VER1-esteira")[0].source_id == "VER1"
+
+
+def test_p4_frame_wins_over_video_and_p4_source_name_is_accepted():
+    captures = []
+    service, transport, crops = make_service(source_id="VER1-esteira")
+    video = VideoFrames("VER1.mp4", service.correlator,
+                        capture_factory=lambda path: captures.append(FakeCapture(path)) or captures[-1])
+    image = synthetic_frame(77)
+    service.add_frame(frame_from_p4r1(p4r1_packet(3, image, source_id="file_VER1-i8")))
+    peca = [{"detection_id": 0, "class": "peca", "confidence": .9, "bbox": [0, 0, 10, 10]}]
+    service.handle_message(i1_message(3, peca, source_id="file_VER1-i8"), video.before_detection)
+    assert crops[0].getpixel((0, 0))[0] == 77 and captures == []      # quadro do P4, vídeo intocado
+    assert transport.events[0]["source_id"] == "file_VER1-i8"
+    assert service.handle_message(i1_message(4, peca, source_id="outra"), video.before_detection) == []

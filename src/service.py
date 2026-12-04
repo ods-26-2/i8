@@ -109,8 +109,10 @@ class PieceAnalysisService:
         self.gate = gate  # CenterGate: uma análise por caixa, centralizada; None analisa todas
         self.sequences = {}
         self.stats = {"published": 0, "skipped": 0, "gated": 0}
+        self.p4_sources = set()  # source_id vistos no SHM do P4
 
     def add_frame(self, frame):
+        self.p4_sources.add(frame.source_id)
         self.correlator.add(frame)
 
     def handle_message(self, message, before_detection=None):
@@ -118,7 +120,9 @@ class PieceAnalysisService:
         falha de entrega Kafka (DeliveryError) sobe e encerra o serviço."""
         i1_id = message.get("message_id") if isinstance(message, dict) else None
         try:
-            detections = detections_from_message(message, classes=self.classes, source_id=self.source_id)
+            # Câmera vista no P4 é aceita com o nome que o P4 dá a ela, como o I1 publica
+            source = None if message.get("source_id") in self.p4_sources else self.source_id
+            detections = detections_from_message(message, classes=self.classes, source_id=source)
         except (KeyError, TypeError, ValueError) as exc:
             log("i1_mensagem_ignorada", i1_message_id=i1_id, error=f"{type(exc).__name__}: {exc}")
             return []
@@ -220,7 +224,8 @@ def read_shm(service, stop, packets, retry_s=1.0):
 
 
 class VideoFrames:
-    """Modo arquivo: lê o mesmo vídeo do I1 e entrega o quadro pedido pela detecção.
+    """Reserva do P4: lê o mesmo vídeo do I1 e entrega o quadro pedido pela detecção
+    quando o P4 não entregou esse quadro (I1 lendo o arquivo, ou SHM fora do container).
 
     O I1 em modo arquivo numera os quadros lidos a partir de 0; aqui a contagem é a
     mesma. Quadros anteriores ao pedido são só avançados (grab), sem decodificar.
@@ -243,6 +248,11 @@ class VideoFrames:
         self.key, self.next_index = key, 0
 
     def before_detection(self, detection):
+        try:
+            self.correlator.get(detection)
+            return  # o quadro já veio do P4
+        except LookupError:
+            pass
         key = (detection.source_id, detection.session_id)
         target = detection.frame_index % self.length if self.length else detection.frame_index
         if self.capture is None or key != self.key or target + self.correlator.max_frames < self.next_index:

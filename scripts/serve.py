@@ -38,7 +38,7 @@ def parse_args(argv=None):
     parser.add_argument("--p2-engine", default=env("I8_P2_ENGINE"),
                         help="engine ResNet18 P2; exige P2_BACKEND (I8_P2_ENGINE)")
     parser.add_argument("--video", type=Path, default=env("I8_VIDEO"),
-                        help="lê quadros deste arquivo em vez do SHM do P4 (I8_VIDEO)")
+                        help="vídeo de reserva para quadros que não vieram do SHM do P4 (I8_VIDEO)")
     parser.add_argument("--shm-socket", default=env("I8_P4_SHM", "/tmp/p4_file_shm"),
                         help="socket do P4 (I8_P4_SHM)")
     parser.add_argument("--input-topic", default=env("I8_INPUT_TOPIC", "ods.i1.detections"),
@@ -112,16 +112,18 @@ def main(argv=None):
             video = VideoFrames(args.video, correlator)
             stack.callback(video.close)
             before_detection = video.before_detection
-        else:
-            reader = threading.Thread(target=read_shm, name="p4-shm", daemon=True,
-                                      args=(service, stop, lambda: gst_packets(args.shm_socket)))
-            reader.start()
+        # Como o I1: quadros do P4 pelo SHM, casados pelo cabeçalho P4R1. Com vídeo de reserva,
+        # tenta reconectar a cada 10 s para não encher o log quando o socket não existe.
+        reader = threading.Thread(target=read_shm, name="p4-shm", daemon=True,
+                                  args=(service, stop, lambda: gst_packets(args.shm_socket),
+                                        10.0 if args.video else 1.0))
+        reader.start()
         consumer = consumer_for(args, settings.broker_url)
         stack.callback(consumer.close)
         stack.callback(stop.set)
         log("servico_iniciado", message_id=str(uuid.uuid4()), input_topic=args.input_topic,
             output_topic="(dry-run)" if args.dry_run else settings.topic, schema_version=settings.schema_version,
-            frames=str(args.video) if args.video else args.shm_socket, classes=args.classes,
+            frames=args.shm_socket, video_reserva=str(args.video) if args.video else None, classes=args.classes,
             source_id=args.source_id, artifact_version=args.artifact_version, center_band=args.center_band)
         try:
             run(service, consumer, stop, before_detection)
