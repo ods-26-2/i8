@@ -122,11 +122,13 @@ Falha de entrega no Kafka encerra o processo com código ≠ 0 para o Docker rei
 | `I8_INPUT_TOPIC` | `ods.i1.detections` | tópico das detecções |
 | `I8_GROUP_ID` | `VER-1-I8-Servico` | grupo do consumidor (começa do fim, `latest`) |
 | `I8_I1_CLASSES` | `peca` | classes do I1 analisadas, separadas por vírgula |
-| `I8_SOURCE_ID` | vazio (todas) | filtra o `source_id` das detecções |
+| `I8_SOURCE_ID` | vazio (todas) | filtra o `source_id` das detecções; `VER1` (como o I1 publica a fonte do P4) e `VER1-esteira` contam como a mesma câmera |
 | `I8_P4_SHM` | `/tmp/p4_file_shm` | socket do P4 |
-| `I8_VIDEO` | vazio | arquivo de vídeo no lugar do SHM |
+| `I8_VIDEO` | vazio | arquivo de vídeo no lugar do SHM; passado o fim, usa `frame_index % duração` (o P4 repete o vídeo) |
 | `I8_FRAME_BUFFER` / `I8_FRAME_TTL_S` | `32` / `5` | quadros guardados e tempo máximo no buffer |
 | `I8_FRAME_STRIDE` | `1` | analisa só `frame_index` múltiplo do valor (alivia CPU) |
+| `I8_CENTER_BAND` | `0.10` | analisa cada caixa uma vez, quando o centro dela está a até esta fração da largura do centro do quadro; `0` analisa todas as detecções |
+| `I8_EDGE_MARGIN` | `0.02` | ignora caixas a menos desta fração da largura da borda |
 | `I8_NORMAL_MODEL`, `I8_CLASSIFIER`, `I8_POLICY` | obrigatórias | artefatos do modelo |
 | `I8_TAXONOMY`, `I8_TAXONOMY_DESCRIPTOR`, `I8_TAXONOMY_VERSION` | versão `defects-a1-1.0.0` | taxonomia do A1 |
 | `I8_ARTIFACT_VERSION` | obrigatória | versão do modelo efetivo publicada no evento |

@@ -12,6 +12,7 @@ import uuid
 
 from src.kafka_transport import KafkaSettings, KafkaTransport
 from src.publisher import EventPublisher
+from src.center_gate import CenterGate
 from src.runtime import FrameCorrelator
 from src.service import PieceAnalysisService, VideoFrames, gst_packets, log, read_shm, run
 from src.taxonomy import load_taxonomy
@@ -49,6 +50,11 @@ def parse_args(argv=None):
                         help="só detecções deste source_id; vazio = todas (I8_SOURCE_ID)")
     parser.add_argument("--frame-stride", type=int, default=int(env("I8_FRAME_STRIDE", "1")),
                         help="analisa só frame_index múltiplo deste valor (I8_FRAME_STRIDE)")
+    parser.add_argument("--center-band", type=float, default=float(env("I8_CENTER_BAND", "0.10")),
+                        help="analisa cada caixa uma vez, quando o centro dela fica a até esta fração da "
+                             "largura do centro do quadro; 0 analisa todas as detecções (I8_CENTER_BAND)")
+    parser.add_argument("--edge-margin", type=float, default=float(env("I8_EDGE_MARGIN", "0.02")),
+                        help="ignora caixas a menos desta fração da largura da borda (I8_EDGE_MARGIN)")
     parser.add_argument("--frame-buffer", type=int, default=int(env("I8_FRAME_BUFFER", "32")),
                         help="quadros guardados em memória (I8_FRAME_BUFFER)")
     parser.add_argument("--frame-ttl", type=float, default=float(env("I8_FRAME_TTL_S", "5")),
@@ -99,7 +105,8 @@ def main(argv=None):
             infer=pipeline.infer, publisher=EventPublisher(taxonomy, transport),
             artifact_version=args.artifact_version, schema_version=settings.schema_version,
             classes=[item.strip() for item in args.classes.split(",") if item.strip()],
-            source_id=args.source_id, frame_stride=args.frame_stride, correlator=correlator)
+            source_id=args.source_id, frame_stride=args.frame_stride, correlator=correlator,
+            gate=CenterGate(args.center_band, args.edge_margin) if args.center_band > 0 else None)
         before_detection = None
         if args.video:
             video = VideoFrames(args.video, correlator)
@@ -115,7 +122,7 @@ def main(argv=None):
         log("servico_iniciado", message_id=str(uuid.uuid4()), input_topic=args.input_topic,
             output_topic="(dry-run)" if args.dry_run else settings.topic, schema_version=settings.schema_version,
             frames=str(args.video) if args.video else args.shm_socket, classes=args.classes,
-            source_id=args.source_id, artifact_version=args.artifact_version)
+            source_id=args.source_id, artifact_version=args.artifact_version, center_band=args.center_band)
         try:
             run(service, consumer, stop, before_detection)
         finally:
