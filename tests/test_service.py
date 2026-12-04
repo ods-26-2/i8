@@ -270,7 +270,8 @@ def test_cli_wires_env_video_mode_and_dry_run(monkeypatch, capsys):
     def consumer_for(args, broker_url):
         assert (args.input_topic, args.group_id, broker_url) == ("ods.i1.detections", "VER-1-I8-Servico", "k:9093")
         stop = threading.Event()
-        consumer = Consumer([i1_message(3, peca)], stop)
+        # quadro 4 com a caixa já se afastando do centro: o portão libera a do quadro 3
+        consumer = Consumer([i1_message(3, peca), i1_message(4, [dict(peca[0], bbox=[29, 10, 39, 30])])], stop)
         original = serve.run
         monkeypatch.setattr(serve, "run", lambda service, _, __, before: original(service, consumer, stop, before))
         return consumer
