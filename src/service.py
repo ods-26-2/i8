@@ -128,23 +128,25 @@ class PieceAnalysisService:
             return []
         events = []
         width = message["payload"].get("image_width")
-        for detection in detections:
-            if detection.frame_index % self.frame_stride:
+        for seen in detections:
+            if seen.frame_index % self.frame_stride:
                 continue
-            if self.gate and width and not self.gate.accept(
-                    (detection.source_id, detection.session_id), detection.frame_index, detection.bbox, width):
-                self.stats["gated"] += 1
-                continue
-            try:
-                if before_detection:
-                    before_detection(detection)
-                result = self.runtime.execute(detection, self.correlator)
-                events.append(self._publish(detection, result, i1_id))
-            except (LookupError, ValueError) as exc:
-                self.stats["skipped"] += 1
-                log("deteccao_descartada", i1_message_id=i1_id, source_id=detection.source_id,
-                    frame_index=detection.frame_index, detection_id=detection.detection_id,
-                    error=f"{type(exc).__name__}: {exc}")
+            chosen = [seen]
+            if self.gate and width:
+                # O portão pode liberar uma detecção de quadros atrás (a mais centralizada da caixa)
+                chosen = self.gate.accept((seen.source_id, seen.session_id), seen, width)
+                self.stats["gated"] += 1 - len(chosen)  # no total: detecções vistas - analisadas
+            for detection in chosen:
+                try:
+                    if before_detection:
+                        before_detection(detection)
+                    result = self.runtime.execute(detection, self.correlator)
+                    events.append(self._publish(detection, result, i1_id))
+                except (LookupError, ValueError) as exc:
+                    self.stats["skipped"] += 1
+                    log("deteccao_descartada", i1_message_id=i1_id, source_id=detection.source_id,
+                        frame_index=detection.frame_index, detection_id=detection.detection_id,
+                        error=f"{type(exc).__name__}: {exc}")
         return events
 
     def _publish(self, detection, result, i1_id):
@@ -255,8 +257,9 @@ class VideoFrames:
             pass
         key = (detection.source_id, detection.session_id)
         target = detection.frame_index % self.length if self.length else detection.frame_index
-        if self.capture is None or key != self.key or target + self.correlator.max_frames < self.next_index:
-            # shortcut: voltar no vídeo reabre o arquivo; basta para teste local e replay do P3.
+        if self.capture is None or key != self.key or target < self.next_index:
+            # shortcut: voltar no vídeo reabre o arquivo (o portão pede quadros poucos atrás); basta
+            # para a reserva e para o replay do P3, com poucas análises por sessão.
             self._open(key)
         while self.next_index <= target:
             if self.next_index < target:
