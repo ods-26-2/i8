@@ -76,11 +76,17 @@ def frame_from_p4r1(packet, clock=utc_now):
     return Frame(header["source_id"], header["session_id"], header["frame_id"], clock(), image)
 
 
+def same_source(a, b):
+    """O I1 publica o source_id que recebe do P4 ("VER1"), e a inf_a1 configura "VER1-esteira":
+    os dois nomes são a mesma câmera quando um é o outro seguido de "-"."""
+    return a == b or a.startswith(b + "-") or b.startswith(a + "-")
+
+
 def detections_from_message(message, *, classes, source_id=None):
     """Detecções de peça/caixa de uma mensagem ods.i1.detections; outras classes ficam de fora."""
     if not isinstance(message, dict) or message.get("schema") != I1_SCHEMA:
         raise ValueError("mensagem não é ods.i1.detections")
-    if source_id and message.get("source_id") != source_id:
+    if source_id and not same_source(str(message.get("source_id")), source_id):
         return []
     payload = message["payload"]
     return [Detection(message["source_id"], message["session_id"], payload["frame_index"],
@@ -92,7 +98,7 @@ class PieceAnalysisService:
     """Correlaciona detecções e quadros e publica um evento validado por detecção."""
 
     def __init__(self, *, infer, publisher, artifact_version, schema_version, classes,
-                 source_id=None, frame_stride=1, correlator=None, clock=utc_now):
+                 source_id=None, frame_stride=1, correlator=None, gate=None, clock=utc_now):
         if type(frame_stride) is not int or frame_stride < 1:
             raise ValueError("frame_stride deve ser inteiro >= 1")
         self.runtime = ReplayRuntime(infer)
@@ -100,10 +106,13 @@ class PieceAnalysisService:
         self.schema_version, self.classes = schema_version, frozenset(classes)
         self.source_id, self.frame_stride, self.clock = source_id, frame_stride, clock
         self.correlator = correlator or FrameCorrelator(match_captured_at=False)
+        self.gate = gate  # CenterGate: uma análise por caixa, centralizada; None analisa todas
         self.sequences = {}
-        self.stats = {"published": 0, "skipped": 0}
+        self.stats = {"published": 0, "skipped": 0, "gated": 0}
+        self.p4_sources = set()  # source_id vistos no SHM do P4
 
     def add_frame(self, frame):
+        self.p4_sources.add(frame.source_id)
         self.correlator.add(frame)
 
     def handle_message(self, message, before_detection=None):
@@ -111,24 +120,33 @@ class PieceAnalysisService:
         falha de entrega Kafka (DeliveryError) sobe e encerra o serviço."""
         i1_id = message.get("message_id") if isinstance(message, dict) else None
         try:
-            detections = detections_from_message(message, classes=self.classes, source_id=self.source_id)
+            # Câmera vista no P4 é aceita com o nome que o P4 dá a ela, como o I1 publica
+            source = None if message.get("source_id") in self.p4_sources else self.source_id
+            detections = detections_from_message(message, classes=self.classes, source_id=source)
         except (KeyError, TypeError, ValueError) as exc:
             log("i1_mensagem_ignorada", i1_message_id=i1_id, error=f"{type(exc).__name__}: {exc}")
             return []
         events = []
-        for detection in detections:
-            if detection.frame_index % self.frame_stride:
+        width = message["payload"].get("image_width")
+        for seen in detections:
+            if seen.frame_index % self.frame_stride:
                 continue
-            try:
-                if before_detection:
-                    before_detection(detection)
-                result = self.runtime.execute(detection, self.correlator)
-                events.append(self._publish(detection, result, i1_id))
-            except (LookupError, ValueError) as exc:
-                self.stats["skipped"] += 1
-                log("deteccao_descartada", i1_message_id=i1_id, source_id=detection.source_id,
-                    frame_index=detection.frame_index, detection_id=detection.detection_id,
-                    error=f"{type(exc).__name__}: {exc}")
+            chosen = [seen]
+            if self.gate and width:
+                # O portão pode liberar uma detecção de quadros atrás (a mais centralizada da caixa)
+                chosen = self.gate.accept((seen.source_id, seen.session_id), seen, width)
+                self.stats["gated"] += 1 - len(chosen)  # no total: detecções vistas - analisadas
+            for detection in chosen:
+                try:
+                    if before_detection:
+                        before_detection(detection)
+                    result = self.runtime.execute(detection, self.correlator)
+                    events.append(self._publish(detection, result, i1_id))
+                except (LookupError, ValueError) as exc:
+                    self.stats["skipped"] += 1
+                    log("deteccao_descartada", i1_message_id=i1_id, source_id=detection.source_id,
+                        frame_index=detection.frame_index, detection_id=detection.detection_id,
+                        error=f"{type(exc).__name__}: {exc}")
         return events
 
     def _publish(self, detection, result, i1_id):
@@ -208,10 +226,12 @@ def read_shm(service, stop, packets, retry_s=1.0):
 
 
 class VideoFrames:
-    """Modo arquivo: lê o mesmo vídeo do I1 e entrega o quadro pedido pela detecção.
+    """Reserva do P4: lê o mesmo vídeo do I1 e entrega o quadro pedido pela detecção
+    quando o P4 não entregou esse quadro (I1 lendo o arquivo, ou SHM fora do container).
 
     O I1 em modo arquivo numera os quadros lidos a partir de 0; aqui a contagem é a
     mesma. Quadros anteriores ao pedido são só avançados (grab), sem decodificar.
+    O P4 repete o vídeo sem zerar a contagem: passado o fim, o quadro N é o N % duração.
     """
 
     def __init__(self, path, correlator, capture_factory=None):
@@ -219,7 +239,7 @@ class VideoFrames:
             import cv2
             capture_factory = cv2.VideoCapture
         self.path, self.correlator, self.capture_factory = str(path), correlator, capture_factory
-        self.capture, self.key, self.next_index = None, None, 0
+        self.capture, self.key, self.next_index, self.length = None, None, 0, None
 
     def _open(self, key):
         if self.capture is not None:
@@ -230,21 +250,31 @@ class VideoFrames:
         self.key, self.next_index = key, 0
 
     def before_detection(self, detection):
+        try:
+            self.correlator.get(detection)
+            return  # o quadro já veio do P4
+        except LookupError:
+            pass
         key = (detection.source_id, detection.session_id)
-        if self.capture is None or key != self.key or (
-                detection.frame_index + self.correlator.max_frames < self.next_index):
-            # shortcut: voltar no vídeo reabre o arquivo; basta para teste local e replay do P3.
+        target = detection.frame_index % self.length if self.length else detection.frame_index
+        if self.capture is None or key != self.key or target < self.next_index:
+            # shortcut: voltar no vídeo reabre o arquivo (o portão pede quadros poucos atrás); basta
+            # para a reserva e para o replay do P3, com poucas análises por sessão.
             self._open(key)
-        while self.next_index <= detection.frame_index:
-            if self.next_index < detection.frame_index:
+        while self.next_index <= target:
+            if self.next_index < target:
                 ok, image = self.capture.grab(), None
             else:
                 ok, image = self.capture.read()
             if not ok:
-                return  # fim do vídeo: o correlator responde FrameMissing
+                if self.length is None and self.next_index:
+                    self.length = self.next_index  # fim do vídeo: daqui em diante, N % duração
+                    self._open(key)
+                    return self.before_detection(detection)
+                return  # vídeo vazio: o correlator responde FrameMissing
             if image is not None:
                 self.correlator.add(Frame(detection.source_id, detection.session_id,
-                                          self.next_index, detection.captured_at, BGRImage(image)))
+                                          detection.frame_index, detection.captured_at, BGRImage(image)))
             self.next_index += 1
 
     def close(self):

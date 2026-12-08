@@ -17,6 +17,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && python3 -m venv --system-site-packages /opt/venv
 
+# O pip do bookworm (23.0.1) não resolve o typing_extensions do índice do PyTorch (visto na Jetson em 04/12)
+RUN pip install --no-cache-dir "pip==26.3"
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
         "torch>=2.2" "torchvision>=0.17"
 RUN pip install --no-cache-dir "numpy>=1.26,<3" "Pillow>=10,<12" "confluent-kafka>=2.6,<3" \

@@ -104,12 +104,16 @@ saída padrão com `ts` (UTC), `event`, `message_id` e, quando há, `i1_message_
 
 Fontes de quadros:
 
-- **SHM do P4 (padrão):** socket `/tmp/p4_file_shm` (modo vídeo do P4, BGR8, protocolo
-  `P4R1`), lido por GStreamer (`shmsrc`) numa thread; se o P4 cair, o I8 tenta de novo
-  a cada segundo. Câmeras RG10 ainda não são aceitas (o quadro é recusado no log).
-- **Arquivo (`--video`/`I8_VIDEO`):** lê o mesmo vídeo que o I1 recebeu em modo
-  arquivo (por exemplo `/videos-p3/VER1.mp4`); o quadro `frame_index` é o N-ésimo lido,
-  como no I1. Serve também para teste local.
+- **SHM do P4 (sempre ligado):** socket `/tmp/p4_file_shm` (modo vídeo do P4, BGR8,
+  protocolo `P4R1`), lido por GStreamer (`shmsrc`) numa thread, como no I1; o quadro casa
+  com a detecção por `source_id`, `session_id` e `frame_id` do cabeçalho. A câmera vista no
+  P4 é aceita com o nome que o P4 dá a ela, mesmo diferente de `I8_SOURCE_ID`. Se o P4
+  cair, o I8 tenta de novo (a cada segundo; a cada 10 s com vídeo de reserva). O container
+  precisa do `/tmp` da placa e de `ipc: host`, como o I1. Câmeras RG10 ainda não são
+  aceitas (o quadro é recusado no log).
+- **Vídeo de reserva (`--video`/`I8_VIDEO`):** só para a detecção cujo quadro não veio do
+  P4 (I1 lendo o arquivo, por exemplo `/videos-p3/VER1.mp4`); o quadro `frame_index` é o
+  N-ésimo lido, como no I1, e passado o fim usa `frame_index % duração`.
 
 Detecção sem quadro (expirado, fora do buffer, outra fonte), bbox inválida ou
 evento recusado pelo contrato é registrada (`deteccao_descartada`) e o serviço segue.
@@ -122,11 +126,13 @@ Falha de entrega no Kafka encerra o processo com código ≠ 0 para o Docker rei
 | `I8_INPUT_TOPIC` | `ods.i1.detections` | tópico das detecções |
 | `I8_GROUP_ID` | `VER-1-I8-Servico` | grupo do consumidor (começa do fim, `latest`) |
 | `I8_I1_CLASSES` | `peca` | classes do I1 analisadas, separadas por vírgula |
-| `I8_SOURCE_ID` | vazio (todas) | filtra o `source_id` das detecções |
+| `I8_SOURCE_ID` | vazio (todas) | filtra o `source_id` das detecções; `VER1` (como o I1 publica a fonte do P4) e `VER1-esteira` contam como a mesma câmera |
 | `I8_P4_SHM` | `/tmp/p4_file_shm` | socket do P4 |
-| `I8_VIDEO` | vazio | arquivo de vídeo no lugar do SHM |
+| `I8_VIDEO` | vazio | vídeo de reserva para quadros que não vieram do P4 |
 | `I8_FRAME_BUFFER` / `I8_FRAME_TTL_S` | `32` / `5` | quadros guardados e tempo máximo no buffer |
 | `I8_FRAME_STRIDE` | `1` | analisa só `frame_index` múltiplo do valor (alivia CPU) |
+| `I8_CENTER_BAND` | `0.10` | analisa cada caixa uma vez, no quadro mais centralizado dentro desta faixa (fração da largura em torno do centro); `0` analisa todas as detecções |
+| `I8_EDGE_MARGIN` | `0.02` | ignora caixas a menos desta fração da largura da borda |
 | `I8_NORMAL_MODEL`, `I8_CLASSIFIER`, `I8_POLICY` | obrigatórias | artefatos do modelo |
 | `I8_TAXONOMY`, `I8_TAXONOMY_DESCRIPTOR`, `I8_TAXONOMY_VERSION` | versão `defects-a1-1.0.0` | taxonomia do A1 |
 | `I8_ARTIFACT_VERSION` | obrigatória | versão do modelo efetivo publicada no evento |
@@ -134,7 +140,7 @@ Falha de entrega no Kafka encerra o processo com código ≠ 0 para o Docker rei
 | `I8_DRY_RUN` | vazio | `1` registra os eventos no log sem publicar |
 | `I8_I1_REQUEST` | vazio | `1` pede ao I1 o modelo da VER-1: `START` em `ods.i1.command`, `HEARTBEAT` periódico e `STOP` ao encerrar. **Só no horário do teste da A1**: o I1 roda um modelo por vez, e o pedido ligado sempre deixaria as outras aplicações sem detecções |
 | `I8_I1_SQUAD` | `VER1` | equipe pedida ao I1 (modelo `app-industry`, classe `peca`) |
-| `I8_I1_SOURCE` | vazio | fonte pedida ao I1: `shm` (P4) ou um arquivo, ex.: `/videos-p3/VER1.mp4` |
+| `I8_I1_SOURCE` | vazio | fonte pedida ao I1. Use `shm`: o I1 lê o P4, como pede a arquitetura 6e. Vazio, o I1 abre o vídeo da pasta dele. Um arquivo, ex.: `/videos-p3/VER1.mp4`, só para teste |
 | `I8_I1_TTL_S` / `I8_I1_HEARTBEAT_S` | `60` / `20` | duração do lease no I1 e intervalo de renovação |
 
 Cada variável também existe como opção (`python -m scripts.serve --help`).
@@ -175,7 +181,7 @@ tópicos): `kafka-topics --create --if-not-exists --topic ods.i8.piece_analysis
 --partitions 1 --replication-factor 1`, como a build `inf_a1` já faz para o tópico 2.0.
 O I1 precisa estar rodando para a VER1 (`START` com `squad` `VER1` em `ods.i1.command`):
 com `"source": "shm"` ele lê o mesmo P4 que o I8; com `"source": "/videos-p3/VER1.mp4"`
-use `I8_VIDEO` com o mesmo arquivo. Teste sem publicar: `I8_DRY_RUN=1`.
+o I8 usa o `I8_VIDEO` com o mesmo arquivo. Teste sem publicar: `I8_DRY_RUN=1`.
 
 Fora do Docker: `uv sync --extra dev --extra kafka --extra video` e
 `uv run i8-serve --video VER1.mp4 --dry-run ...` (o modo SHM exige PyGObject/GStreamer do sistema).
