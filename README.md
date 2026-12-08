@@ -131,7 +131,7 @@ Falha de entrega no Kafka encerra o processo com código ≠ 0 para o Docker rei
 | `I8_VIDEO` | vazio | vídeo de reserva para quadros que não vieram do P4 |
 | `I8_FRAME_BUFFER` / `I8_FRAME_TTL_S` | `32` / `5` | quadros guardados e tempo máximo no buffer |
 | `I8_FRAME_STRIDE` | `1` | analisa só `frame_index` múltiplo do valor (alivia CPU) |
-| `I8_CENTER_BAND` | `0.10` | analisa cada caixa uma vez, quando o centro dela está a até esta fração da largura do centro do quadro; `0` analisa todas as detecções |
+| `I8_CENTER_BAND` | `0.10` | analisa cada caixa uma vez, no quadro mais centralizado dentro desta faixa (fração da largura em torno do centro); `0` analisa todas as detecções |
 | `I8_EDGE_MARGIN` | `0.02` | ignora caixas a menos desta fração da largura da borda |
 | `I8_NORMAL_MODEL`, `I8_CLASSIFIER`, `I8_POLICY` | obrigatórias | artefatos do modelo |
 | `I8_TAXONOMY`, `I8_TAXONOMY_DESCRIPTOR`, `I8_TAXONOMY_VERSION` | versão `defects-a1-1.0.0` | taxonomia do A1 |

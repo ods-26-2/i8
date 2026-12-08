@@ -4,7 +4,7 @@ Contrato do tópico da Especificação de interfaces 1.0 (schema B1 `I8/pieceAna
 
 ## Quando é publicado
 
-Uma mensagem por caixa física. O I1 detecta a mesma caixa (classe `peca`) em vários quadros enquanto ela passa pela câmera; o I8 segue a caixa entre quadros e analisa só a primeira detecção com o centro na faixa central do quadro (`I8_CENTER_BAND`, padrão ±10% da largura) e sem encostar na borda (`I8_EDGE_MARGIN`). Com `I8_CENTER_BAND=0`, volta a publicar uma mensagem por detecção em cada quadro processado (`I8_FRAME_STRIDE` reduz a frequência). Não há reanálise por comando: o I8 não volta a analisar uma detecção já publicada.
+Uma mensagem por caixa física. O I1 detecta a mesma caixa (classe `peca`) em vários quadros enquanto ela passa pela câmera; o I8 segue a caixa entre quadros e, enquanto ela está inteira na faixa central do quadro (`I8_CENTER_BAND`, padrão ±10% da largura, sem encostar na borda: `I8_EDGE_MARGIN`), analisa só a detecção mais próxima do centro, liberada quando a caixa passa do centro, sai da faixa ou some. Uma caixa que não passa do centro antes de a sessão do I1 acabar não é analisada. Com `I8_CENTER_BAND=0`, volta a publicar uma mensagem por detecção em cada quadro processado (`I8_FRAME_STRIDE` reduz a frequência). Não há reanálise por comando: o I8 não volta a analisar uma detecção já publicada.
 
 ## Envelope
 
